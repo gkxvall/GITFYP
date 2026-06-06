@@ -12,6 +12,9 @@ enum GitHubAPIError: LocalizedError {
     case invalidResponse(Int)
     case emptyResults
     case decodingFailed
+    case readmeNotFound
+    case readmeDecodingFailed
+    case unsupportedReadmeEncoding(String)
 
     var errorDescription: String? {
         switch self {
@@ -27,6 +30,12 @@ enum GitHubAPIError: LocalizedError {
             return "No matching repositories found. Try broadening your preferences."
         case .decodingFailed:
             return "GitHub sent data the app could not read."
+        case .readmeNotFound:
+            return "This repository does not have a README available through GitHub."
+        case .readmeDecodingFailed:
+            return "The README could not be decoded."
+        case .unsupportedReadmeEncoding(let encoding):
+            return "The README uses an unsupported encoding: \(encoding)."
         }
     }
 }
@@ -99,6 +108,64 @@ final class GitHubAPIService {
             }
         } catch let error as GitHubAPIError {
             throw error
+        } catch {
+            throw GitHubAPIError.offline
+        }
+    }
+
+    func fetchReadme(for repository: GitHubRepository) async throws -> String {
+        try await fetchReadme(owner: repository.ownerName, repo: repository.repoName)
+    }
+
+    func fetchReadme(owner: String, repo: String) async throws -> String {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.github.com"
+        components.path = "/repos/\(owner)/\(repo)/readme"
+
+        guard let url = components.url else {
+            throw GitHubAPIError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("GITFYP iOS", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, response) = try await session.data(for: request)
+
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw GitHubAPIError.invalidResponse(-1)
+            }
+
+            switch httpResponse.statusCode {
+            case 200:
+                let readme = try decoder.decode(GitHubReadmeResponse.self, from: data)
+                guard readme.encoding.lowercased() == "base64" else {
+                    throw GitHubAPIError.unsupportedReadmeEncoding(readme.encoding)
+                }
+
+                let cleaned = readme.content
+                    .replacingOccurrences(of: "\n", with: "")
+                    .replacingOccurrences(of: "\r", with: "")
+
+                guard let decodedData = Data(base64Encoded: cleaned),
+                      let text = String(data: decodedData, encoding: .utf8) else {
+                    throw GitHubAPIError.readmeDecodingFailed
+                }
+
+                return text
+            case 403:
+                throw GitHubAPIError.rateLimited
+            case 404:
+                throw GitHubAPIError.readmeNotFound
+            default:
+                throw GitHubAPIError.invalidResponse(httpResponse.statusCode)
+            }
+        } catch let error as GitHubAPIError {
+            throw error
+        } catch is DecodingError {
+            throw GitHubAPIError.decodingFailed
         } catch {
             throw GitHubAPIError.offline
         }

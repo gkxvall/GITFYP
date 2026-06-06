@@ -35,6 +35,17 @@ struct GitHubRepository: Codable, Hashable, Identifiable {
     }
 }
 
+extension GitHubRepository {
+    var ownerName: String { owner.login }
+    var repoName: String { name }
+    var primaryLanguage: String { language ?? "Unknown" }
+    var displayUpdatedAt: String { DateFormatterHelper.relativeString(for: updatedAt) }
+
+    var openGraphImageURL: URL? {
+        URL(string: "https://opengraph.githubassets.com/gitfyp/\(owner.login)/\(name)")
+    }
+}
+
 struct RecommendedRepository: Identifiable, Hashable {
     var id: Int { repository.id }
 

@@ -12,8 +12,10 @@ struct FeedView: View {
     @StateObject private var viewModel = FeedViewModel()
     @State private var selectedID: Int?
     @State private var detailRepository: RecommendedRepository?
+    @AppStorage("repoSwipeActionCount") private var repoSwipeActionCount = 0
 
     let preferences: UserPreferences
+    let refreshSignal: FeedRefreshSignal
 
     var body: some View {
         NavigationStack {
@@ -65,20 +67,15 @@ struct FeedView: View {
                     }
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await reload(force: true) }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .foregroundStyle(.white)
-                }
             }
             .toolbarBackground(Color.gitBackground.opacity(0.9), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
         }
         .task {
             await reload(force: false)
+        }
+        .onChange(of: refreshSignal.value) { _, _ in
+            Task { await reload(force: true) }
         }
         .sheet(item: $detailRepository) { recommendation in
             RepoDetailView(recommendation: recommendation) {
@@ -101,28 +98,23 @@ struct FeedView: View {
     private func feed(in proxy: GeometryProxy) -> some View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
-                ForEach(viewModel.recommendations) { recommendation in
+                ForEach(Array(viewModel.recommendations.enumerated()), id: \.element.id) { index, recommendation in
                     RepoCardView(
                         recommendation: recommendation,
-                        onSave: { viewModel.saveCurrent(context: modelContext) },
-                        onSkip: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                viewModel.skipCurrent(context: modelContext)
-                                selectedID = viewModel.currentRecommendation?.id
-                            }
+                        showSwipeHint: repoSwipeActionCount < 3 && index < 3,
+                        onSwipeSave: {
+                            repoSwipeActionCount += 1
+                            viewModel.save(recommendation, context: modelContext)
+                        },
+                        onSwipeMore: {
+                            repoSwipeActionCount += 1
+                            viewModel.moreLike(recommendation, context: modelContext)
+                            detailRepository = recommendation
                         },
                         onOpen: {
                             viewModel.openedCurrent(context: modelContext)
                             openURL(recommendation.repository.htmlURL)
-                        },
-                        onMoreLikeThis: { viewModel.moreLikeCurrent(context: modelContext) },
-                        onNotInterested: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                viewModel.notInterestedCurrent(context: modelContext)
-                                selectedID = viewModel.currentRecommendation?.id
-                            }
-                        },
-                        onDetails: { detailRepository = recommendation }
+                        }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .id(recommendation.id)
@@ -133,6 +125,10 @@ struct FeedView: View {
         .scrollIndicators(.hidden)
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $selectedID)
+        .refreshable {
+            guard viewModel.currentIndex == 0 else { return }
+            await reload(force: true)
+        }
         .onAppear {
             selectedID = viewModel.recommendations.first?.id
             viewModel.markViewed(viewModel.currentRecommendation, context: modelContext)
@@ -170,7 +166,7 @@ struct FeedView_Previews: PreviewProvider {
             skillLevel: .intermediate,
             goal: .projectIdeas,
             onboardingCompleted: true
-        ))
+        ), refreshSignal: FeedRefreshSignal())
         .modelContainer(SampleData.previewContainer)
     }
 }

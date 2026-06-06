@@ -64,6 +64,10 @@ final class FeedViewModel: ObservableObject {
         PersistenceService.save(repository, in: context)
     }
 
+    func save(_ recommendation: RecommendedRepository, context: ModelContext) {
+        PersistenceService.save(recommendation.repository, in: context)
+    }
+
     func openedCurrent(context: ModelContext) {
         guard let repository = currentRecommendation?.repository else { return }
         PersistenceService.addInteraction(.opened, repository: repository, in: context)
@@ -72,6 +76,10 @@ final class FeedViewModel: ObservableObject {
     func moreLikeCurrent(context: ModelContext) {
         guard let repository = currentRecommendation?.repository else { return }
         PersistenceService.addInteraction(.moreLikeThis, repository: repository, in: context)
+    }
+
+    func moreLike(_ recommendation: RecommendedRepository, context: ModelContext) {
+        PersistenceService.addInteraction(.moreLikeThis, repository: recommendation.repository, in: context)
     }
 
     func skipCurrent(context: ModelContext) {

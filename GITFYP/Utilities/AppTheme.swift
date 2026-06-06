@@ -6,20 +6,23 @@
 import SwiftUI
 
 extension Color {
-    static let gitBackground = Color(red: 0.035, green: 0.039, blue: 0.055)
-    static let gitSurface = Color(red: 0.075, green: 0.083, blue: 0.108)
-    static let gitElevated = Color(red: 0.105, green: 0.116, blue: 0.148)
-    static let gitAccent = Color(red: 0.29, green: 0.78, blue: 0.56)
-    static let gitSecondaryAccent = Color(red: 0.35, green: 0.59, blue: 1.0)
-    static let gitWarning = Color(red: 1.0, green: 0.68, blue: 0.25)
-    static let gitDanger = Color(red: 1.0, green: 0.36, blue: 0.45)
+    static let gitBackground = Color(red: 0.051, green: 0.067, blue: 0.090)
+    static let gitSurface = Color(red: 0.086, green: 0.106, blue: 0.137)
+    static let gitElevated = Color(red: 0.125, green: 0.153, blue: 0.192)
+    static let gitBorder = Color(red: 0.188, green: 0.216, blue: 0.263)
+    static let gitMutedText = Color(red: 0.545, green: 0.596, blue: 0.659)
+    static let gitAccent = Color(red: 0.176, green: 0.439, blue: 0.753)
+    static let gitSuccess = Color(red: 0.235, green: 0.647, blue: 0.361)
+    static let gitSecondaryAccent = Color.gitAccent
+    static let gitWarning = Color(red: 0.824, green: 0.584, blue: 0.227)
+    static let gitDanger = Color(red: 0.973, green: 0.341, blue: 0.325)
 }
 
 extension LinearGradient {
     static let gitCard = LinearGradient(
         colors: [
-            Color.gitElevated.opacity(0.98),
-            Color(red: 0.05, green: 0.055, blue: 0.075).opacity(0.98)
+            Color.gitSurface,
+            Color.gitSurface
         ],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
@@ -27,8 +30,8 @@ extension LinearGradient {
 
     static let gitGlow = LinearGradient(
         colors: [
-            Color.gitAccent.opacity(0.35),
-            Color.gitSecondaryAccent.opacity(0.18),
+            Color.gitBackground,
+            Color.gitBackground,
             Color.clear
         ],
         startPoint: .topLeading,
