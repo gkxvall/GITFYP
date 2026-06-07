@@ -19,4 +19,9 @@ final class SavedReposViewModel: ObservableObject {
         PersistenceService.removeSaved(repository, in: context)
         load(context: context)
     }
+
+    func remove(_ repository: GitHubRepository, context: ModelContext) {
+        _ = PersistenceService.removeSaved(repository, in: context)
+        load(context: context)
+    }
 }

@@ -36,6 +36,34 @@ enum PersistenceService {
     }
 
     @MainActor
+    @discardableResult
+    static func toggleSaved(_ repository: GitHubRepository, in context: ModelContext) -> Bool {
+        if removeSaved(repository, in: context) {
+            return false
+        }
+
+        save(repository, in: context)
+        return true
+    }
+
+    @MainActor
+    @discardableResult
+    static func removeSaved(_ repository: GitHubRepository, in context: ModelContext) -> Bool {
+        let repositoryID = repository.id
+        let descriptor = FetchDescriptor<SavedRepository>(
+            predicate: #Predicate { $0.repositoryID == repositoryID }
+        )
+        let savedRepositories = (try? context.fetch(descriptor)) ?? []
+        guard !savedRepositories.isEmpty else { return false }
+
+        for savedRepository in savedRepositories {
+            context.delete(savedRepository)
+        }
+        try? context.save()
+        return true
+    }
+
+    @MainActor
     static func removeSaved(_ savedRepository: SavedRepository, in context: ModelContext) {
         context.delete(savedRepository)
         try? context.save()

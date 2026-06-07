@@ -15,6 +15,7 @@ enum GitHubAPIError: LocalizedError {
     case readmeNotFound
     case readmeDecodingFailed
     case unsupportedReadmeEncoding(String)
+    case markdownRenderingFailed
 
     var errorDescription: String? {
         switch self {
@@ -36,6 +37,8 @@ enum GitHubAPIError: LocalizedError {
             return "The README could not be decoded."
         case .unsupportedReadmeEncoding(let encoding):
             return "The README uses an unsupported encoding: \(encoding)."
+        case .markdownRenderingFailed:
+            return "GitHub could not render this README."
         }
     }
 }
@@ -154,7 +157,7 @@ final class GitHubAPIService {
                     throw GitHubAPIError.readmeDecodingFailed
                 }
 
-                return text
+                return Self.cleanReadme(text)
             case 403:
                 throw GitHubAPIError.rateLimited
             case 404:
@@ -170,4 +173,69 @@ final class GitHubAPIService {
             throw GitHubAPIError.offline
         }
     }
+
+    func renderReadmeHTML(markdown: String, repository: GitHubRepository) async throws -> String {
+        guard let url = URL(string: "https://api.github.com/markdown") else {
+            throw GitHubAPIError.invalidURL
+        }
+
+        let body = GitHubMarkdownRenderRequest(
+            text: markdown,
+            mode: "gfm",
+            context: "\(repository.ownerName)/\(repository.repoName)"
+        )
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("GITFYP iOS", forHTTPHeaderField: "User-Agent")
+        request.httpBody = try JSONEncoder().encode(body)
+
+        do {
+            let (data, response) = try await session.data(for: request)
+
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw GitHubAPIError.invalidResponse(-1)
+            }
+
+            switch httpResponse.statusCode {
+            case 200:
+                guard let html = String(data: data, encoding: .utf8) else {
+                    throw GitHubAPIError.markdownRenderingFailed
+                }
+                return html
+            case 403:
+                throw GitHubAPIError.rateLimited
+            default:
+                throw GitHubAPIError.invalidResponse(httpResponse.statusCode)
+            }
+        } catch let error as GitHubAPIError {
+            throw error
+        } catch {
+            throw GitHubAPIError.offline
+        }
+    }
+
+    static func cleanReadme(_ text: String) -> String {
+        var cleaned = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+
+        if cleaned.contains("\\n"), !cleaned.contains("\n") {
+            cleaned = cleaned.replacingOccurrences(of: "\\n", with: "\n")
+        }
+
+        cleaned = cleaned
+            .replacingOccurrences(of: "\\\"", with: "\"")
+            .replacingOccurrences(of: "\\/", with: "/")
+
+        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private struct GitHubMarkdownRenderRequest: Encodable {
+    let text: String
+    let mode: String
+    let context: String
 }

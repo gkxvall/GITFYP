@@ -8,81 +8,135 @@ import UIKit
 
 struct RepoCardView: View {
     let recommendation: RecommendedRepository
-    let showSwipeHint: Bool
-    let onSwipeSave: () -> Void
-    let onSwipeMore: () -> Void
+    let isSaved: Bool
+    let readmeImageURL: URL?
+    let onSave: () -> Void
+    let onComment: () -> Void
     let onOpen: () -> Void
+    let onShare: () -> Void
+    let onMore: () -> Void
 
-    @State private var dragOffset: CGFloat = 0
     @State private var savedConfirmationVisible = false
+    @State private var savedConfirmationText = "Saved"
+    @State private var savedConfirmationImage = "bookmark.fill"
+    @State private var isDescriptionExpanded = false
+    @State private var isRecommendationVisible = false
 
-    private let actionThreshold: CGFloat = 92
     private var repository: GitHubRepository { recommendation.repository }
+    private var visibleTopics: ArraySlice<String> { repository.topics.prefix(3) }
+    private var hiddenTopicCount: Int { max(repository.topics.count - visibleTopics.count, 0) }
+    private var compactUpdatedAt: String {
+        repository.displayUpdatedAt
+            .replacingOccurrences(of: "Updated ", with: "")
+            .replacingOccurrences(of: " ago", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private var shouldShowDescriptionMore: Bool {
+        guard let description = repository.description else { return false }
+        return description.count > 150
+    }
 
     var body: some View {
-        ZStack {
-            Color.gitBackground.ignoresSafeArea()
+        HStack(alignment: .top, spacing: 12) {
+            ownerAvatar
 
-            VStack(spacing: 0) {
-                Spacer(minLength: 18)
-
-                ZStack {
-                    SwipeActionBackgroundView(offset: dragOffset)
-
-                    card
-                        .offset(x: dragOffset)
-                        .simultaneousGesture(horizontalSwipeGesture)
+            VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: 9) {
+                    postHeader
+                    title
+                    description
+                    readmeImage
+                    topics
+                    statsRow
+                    recommendationLine
                 }
-                .padding(.horizontal, 14)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onMore)
 
-                if showSwipeHint {
-                    Text("Swipe left to save • Swipe right for README")
-                        .font(.caption)
-                        .foregroundStyle(Color.gitMutedText)
-                        .padding(.top, 12)
-                        .transition(.opacity)
-                }
-
-                Spacer(minLength: 18)
+                RepoActionButtonsView(
+                    isSaved: isSaved,
+                    onSave: saveTapped,
+                    onComment: onComment,
+                    onOpen: onOpen,
+                    onShare: onShare,
+                    onRecommendationInfo: toggleRecommendation
+                )
+                .padding(.top, 2)
             }
-
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Color.gitBackground)
+        .overlay(alignment: .top) {
             if savedConfirmationVisible {
                 savedConfirmation
                     .transition(.move(edge: .top).combined(with: .opacity))
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 18)
+                    .padding(.top, 8)
             }
         }
     }
 
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            repoImage
-            header
-            description
-            metadata
-            topics
-            reason
+    private var postHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(repository.ownerName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                metadataBadge(systemImage: "clock", text: compactUpdatedAt)
+                licenseBadge
+            }
         }
-        .padding(16)
-        .background(Color.gitSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.gitBorder, lineWidth: 1)
+    }
+
+    private var title: some View {
+        Text(repository.repoName)
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(Color.gitAccent)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var description: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(repository.description ?? "No description provided.")
+                .font(.subheadline)
+                .lineSpacing(2)
+                .foregroundStyle(.white.opacity(0.82))
+                .lineLimit(isDescriptionExpanded ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if shouldShowDescriptionMore {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        isDescriptionExpanded.toggle()
+                    }
+                } label: {
+                    Text(isDescriptionExpanded ? "Show less" : "More")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.gitMutedText)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
     @ViewBuilder
-    private var repoImage: some View {
-        if let url = repository.openGraphImageURL {
-            AsyncImage(url: url) { phase in
+    private var readmeImage: some View {
+        if let readmeImageURL {
+            AsyncImage(url: readmeImageURL) { phase in
                 if case .success(let image) = phase {
                     image
                         .resizable()
-                        .scaledToFill()
+                        .scaledToFit()
                         .frame(maxWidth: .infinity)
-                        .frame(height: 150)
+                        .frame(height: 118)
+                        .background(Color.gitSurface)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -91,54 +145,125 @@ struct RepoCardView: View {
                         .clipped()
                 }
             }
+            .padding(.top, 2)
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ownerAvatar
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(repository.ownerName)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Color.gitMutedText)
-
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(repository.ownerName)
-                        .font(.headline.weight(.semibold))
+    @ViewBuilder
+    private var topics: some View {
+        if !repository.topics.isEmpty {
+            HStack(spacing: 5) {
+                ForEach(visibleTopics, id: \.self) { topic in
+                    Text(topic)
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(Color.gitAccent)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-
-                    Text("/")
-                        .font(.headline)
-                        .foregroundStyle(Color.gitMutedText)
-
-                    Text(repository.repoName)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(Color.gitAccent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: 92)
+                        .frame(height: 28)
+                        .background(Color.gitAccent.opacity(0.12))
+                        .clipShape(Capsule())
                 }
-                .accessibilityLabel(repository.fullName)
-            }
 
+                if hiddenTopicCount > 0 {
+                    Text("+\(hiddenTopicCount)")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Color.gitMutedText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 38)
+                        .frame(height: 28)
+                        .background(Color.gitSurface)
+                        .clipShape(Capsule())
+                        .overlay {
+                            Capsule().stroke(Color.gitBorder, lineWidth: 1)
+                        }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 2)
+        }
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: 0) {
+            languageItem
+                .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 8)
+            statItem("star", DateFormatterHelper.compactNumber(repository.stargazersCount))
+                .frame(maxWidth: .infinity, alignment: .center)
+            Spacer(minLength: 8)
+            statItem("tuningfork", DateFormatterHelper.compactNumber(repository.forksCount))
+                .frame(maxWidth: .infinity, alignment: .center)
+            Spacer(minLength: 8)
+            statItem("smallcircle.filled.circle", DateFormatterHelper.compactNumber(repository.openIssuesCount ?? 0))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(Color.gitMutedText)
+        .lineLimit(1)
+        .minimumScaleFactor(0.72)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 2)
+    }
 
-            Button(action: onOpen) {
-                Image(systemName: "arrow.up.right")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(width: 32, height: 32)
-                    .foregroundStyle(Color.gitMutedText)
-                    .background(Color.gitElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(Color.gitBorder, lineWidth: 1)
-                    }
+    private var languageItem: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(languageColor)
+                .frame(width: 8, height: 8)
+            Text(repository.primaryLanguage)
+                .lineLimit(1)
+        }
+    }
+
+    private func statItem(_ systemImage: String, _ text: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+    }
+
+    @ViewBuilder
+    private var licenseBadge: some View {
+        if let license = repository.displayLicense {
+            metadataBadge(systemImage: "doc.text", text: license)
+        }
+    }
+
+    private func metadataBadge(systemImage: String, text: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(Color.gitMutedText)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Color.gitSurface)
+            .clipShape(Capsule())
+            .overlay {
+                Capsule().stroke(Color.gitBorder, lineWidth: 1)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open on GitHub")
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private var recommendationLine: some View {
+        if isRecommendationVisible {
+            Text(recommendation.explanation)
+                .font(.caption)
+                .lineSpacing(2)
+                .foregroundStyle(Color.gitMutedText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.gitSurface)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.gitBorder, lineWidth: 1)
+                }
+                .padding(.top, 1)
         }
     }
 
@@ -155,7 +280,7 @@ struct RepoCardView: View {
                     avatarFallback
                 }
             }
-            .frame(width: 36, height: 36)
+            .frame(width: 42, height: 42)
             .clipShape(Circle())
             .overlay {
                 Circle().stroke(Color.gitBorder, lineWidth: 1)
@@ -169,7 +294,7 @@ struct RepoCardView: View {
         Text(String(repository.ownerName.prefix(1)).uppercased())
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.white)
-            .frame(width: 36, height: 36)
+            .frame(width: 42, height: 42)
             .background(Color.gitElevated)
             .clipShape(Circle())
             .overlay {
@@ -177,134 +302,43 @@ struct RepoCardView: View {
             }
     }
 
-    private var description: some View {
-        Text(repository.description ?? "No description provided.")
-            .font(.subheadline)
-            .lineSpacing(3)
-            .foregroundStyle(.white.opacity(0.78))
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var metadata: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
-                metadataItems
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                metadataItems
-            }
-        }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(Color.gitMutedText)
-    }
-
-    @ViewBuilder
-    private var metadataItems: some View {
-        if repository.language != nil {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(Color.gitSuccess)
-                    .frame(width: 9, height: 9)
-                Text(repository.primaryLanguage)
-            }
-        }
-
-        Label(repository.stargazersCount.formatted(), systemImage: "star")
-        Label(repository.forksCount.formatted(), systemImage: "tuningfork")
-        Label((repository.openIssuesCount ?? 0).formatted(), systemImage: "smallcircle.filled.circle")
-        Text("Updated \(repository.displayUpdatedAt)")
-    }
-
-    @ViewBuilder
-    private var topics: some View {
-        if !repository.topics.isEmpty {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(repository.topics.prefix(8), id: \.self) { topic in
-                        Text(topic)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.gitAccent)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.gitAccent.opacity(0.13))
-                            .clipShape(Capsule())
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-    }
-
-    private var reason: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("Why this repo")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.gitMutedText)
-
-            Text(recommendation.explanation)
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.74))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .background(Color.gitElevated.opacity(0.7))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.gitBorder, lineWidth: 1)
+    private var languageColor: Color {
+        switch repository.primaryLanguage.lowercased() {
+        case "swift": .orange
+        case "python": .yellow
+        case "javascript", "typescript": .yellow
+        case "rust": .brown
+        case "go": .cyan
+        case "kotlin": .purple
+        case "java": .red
+        default: .gitSuccess
         }
     }
 
     private var savedConfirmation: some View {
-        Label("Saved", systemImage: "bookmark.fill")
-            .font(.subheadline.weight(.semibold))
+        Label(savedConfirmationText, systemImage: savedConfirmationImage)
+            .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color.gitSuccess)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(savedConfirmationText == "Saved" ? Color.gitSuccess : Color.gitSurface)
             .clipShape(Capsule())
-    }
-
-    private var horizontalSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 18)
-            .onChanged { value in
-                let horizontal = abs(value.translation.width)
-                let vertical = abs(value.translation.height)
-
-                guard horizontal > vertical * 1.35 else {
-                    dragOffset = 0
-                    return
-                }
-
-                dragOffset = max(min(value.translation.width, 132), -132)
-            }
-            .onEnded { value in
-                let horizontal = abs(value.translation.width)
-                let vertical = abs(value.translation.height)
-                let finalOffset = value.translation.width
-
-                guard horizontal > vertical * 1.35 else {
-                    resetDrag()
-                    return
-                }
-
-                if finalOffset <= -actionThreshold {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    onSwipeSave()
-                    showSavedConfirmation()
-                } else if finalOffset >= actionThreshold {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    onSwipeMore()
-                }
-
-                resetDrag()
+            .overlay {
+                Capsule().stroke(Color.gitBorder, lineWidth: 1)
             }
     }
 
-    private func resetDrag() {
-        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-            dragOffset = 0
+    private func saveTapped() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        savedConfirmationText = isSaved ? "Removed" : "Saved"
+        savedConfirmationImage = isSaved ? "bookmark.slash" : "bookmark.fill"
+        onSave()
+        showSavedConfirmation()
+    }
+
+    private func toggleRecommendation() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isRecommendationVisible.toggle()
         }
     }
 
@@ -314,7 +348,7 @@ struct RepoCardView: View {
         }
 
         Task {
-            try? await Task.sleep(for: .seconds(1.1))
+            try? await Task.sleep(for: .seconds(1.0))
             withAnimation(.easeIn(duration: 0.18)) {
                 savedConfirmationVisible = false
             }
@@ -330,10 +364,15 @@ struct RepoCardView_Previews: PreviewProvider {
                 score: 92,
                 explanation: "Recommended because it matches Swift, iOS, and your goal to find project ideas."
             ),
-            showSwipeHint: true,
-            onSwipeSave: {},
-            onSwipeMore: {},
-            onOpen: {}
+            isSaved: false,
+            readmeImageURL: nil,
+            onSave: {},
+            onComment: {},
+            onOpen: {},
+            onShare: {},
+            onMore: {}
         )
+        .background(Color.gitBackground)
+        .previewLayout(.sizeThatFits)
     }
 }

@@ -18,12 +18,15 @@ enum FeedState: Equatable {
 @MainActor
 final class FeedViewModel: ObservableObject {
     @Published private(set) var recommendations: [RecommendedRepository] = []
+    @Published private(set) var readmeImageURLs: [Int: URL] = [:]
     @Published var state: FeedState = .idle
-    @Published var currentIndex = 0
     @Published var fallbackMessage: String?
+    @Published private(set) var isRefreshing = false
 
     private let apiService: GitHubAPIService
     private let recommendationService: RecommendationService
+    private var loadingReadmeImageIDs = Set<Int>()
+    private var completedReadmeImageIDs = Set<Int>()
 
     init(
         apiService: GitHubAPIService? = nil,
@@ -33,14 +36,15 @@ final class FeedViewModel: ObservableObject {
         self.recommendationService = recommendationService ?? RecommendationService()
     }
 
-    var currentRecommendation: RecommendedRepository? {
-        guard recommendations.indices.contains(currentIndex) else { return nil }
-        return recommendations[currentIndex]
-    }
-
     func load(preferences: UserPreferences, context: ModelContext, forceRefresh: Bool = false) async {
         guard forceRefresh || recommendations.isEmpty else { return }
-        state = .loading
+
+        let shouldKeepCurrentFeed = forceRefresh && !recommendations.isEmpty
+        if shouldKeepCurrentFeed {
+            isRefreshing = true
+        } else {
+            state = .loading
+        }
         fallbackMessage = nil
 
         let interactions = PersistenceService.fetchInteractions(in: context)
@@ -50,8 +54,12 @@ final class FeedViewModel: ObservableObject {
             apply(repositories, preferences: preferences, interactions: interactions)
         } catch {
             fallbackMessage = error.localizedDescription
-            apply(SampleData.repositories, preferences: preferences, interactions: interactions)
+            if !shouldKeepCurrentFeed {
+                apply(SampleData.repositories, preferences: preferences, interactions: interactions)
+            }
         }
+
+        isRefreshing = false
     }
 
     func markViewed(_ recommendation: RecommendedRepository?, context: ModelContext) {
@@ -59,39 +67,50 @@ final class FeedViewModel: ObservableObject {
         PersistenceService.addInteraction(.viewed, repository: recommendation.repository, in: context)
     }
 
-    func saveCurrent(context: ModelContext) {
-        guard let repository = currentRecommendation?.repository else { return }
-        PersistenceService.save(repository, in: context)
-    }
-
     func save(_ recommendation: RecommendedRepository, context: ModelContext) {
         PersistenceService.save(recommendation.repository, in: context)
     }
 
-    func openedCurrent(context: ModelContext) {
-        guard let repository = currentRecommendation?.repository else { return }
-        PersistenceService.addInteraction(.opened, repository: repository, in: context)
+    func toggleSaved(_ recommendation: RecommendedRepository, context: ModelContext) {
+        _ = PersistenceService.toggleSaved(recommendation.repository, in: context)
     }
 
-    func moreLikeCurrent(context: ModelContext) {
-        guard let repository = currentRecommendation?.repository else { return }
-        PersistenceService.addInteraction(.moreLikeThis, repository: repository, in: context)
+    func opened(_ recommendation: RecommendedRepository, context: ModelContext) {
+        PersistenceService.addInteraction(.opened, repository: recommendation.repository, in: context)
     }
 
     func moreLike(_ recommendation: RecommendedRepository, context: ModelContext) {
         PersistenceService.addInteraction(.moreLikeThis, repository: recommendation.repository, in: context)
     }
 
-    func skipCurrent(context: ModelContext) {
-        removeCurrent(with: .skipped, context: context)
-    }
-
-    func notInterestedCurrent(context: ModelContext) {
-        removeCurrent(with: .notInterested, context: context)
-    }
-
     func refresh(preferences: UserPreferences, context: ModelContext) async {
         await load(preferences: preferences, context: context, forceRefresh: true)
+    }
+
+    func loadReadmeImage(for recommendation: RecommendedRepository) async {
+        let repository = recommendation.repository
+        guard !loadingReadmeImageIDs.contains(repository.id),
+              !completedReadmeImageIDs.contains(repository.id) else {
+            return
+        }
+
+        loadingReadmeImageIDs.insert(repository.id)
+        defer {
+            loadingReadmeImageIDs.remove(repository.id)
+            completedReadmeImageIDs.insert(repository.id)
+        }
+
+        do {
+            let markdown = try await apiService.fetchReadme(for: repository)
+            if let imageURL = ReadmeRenderer.firstDisplayImageURL(
+                in: markdown,
+                repository: repository
+            ) {
+                readmeImageURLs[repository.id] = imageURL
+            }
+        } catch {
+            return
+        }
     }
 
     private func apply(
@@ -104,22 +123,6 @@ final class FeedViewModel: ObservableObject {
             preferences: preferences,
             interactions: interactions
         )
-        currentIndex = 0
         state = recommendations.isEmpty ? .empty : .loaded
-    }
-
-    private func removeCurrent(with type: RepoInteractionType, context: ModelContext) {
-        guard recommendations.indices.contains(currentIndex) else { return }
-        let repository = recommendations[currentIndex].repository
-        PersistenceService.addInteraction(type, repository: repository, in: context)
-        recommendations.remove(at: currentIndex)
-
-        if currentIndex >= recommendations.count {
-            currentIndex = max(recommendations.count - 1, 0)
-        }
-
-        if recommendations.isEmpty {
-            state = .empty
-        }
     }
 }

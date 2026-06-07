@@ -9,6 +9,7 @@ import Foundation
 @MainActor
 final class RepoDetailViewModel: ObservableObject {
     @Published private(set) var readmeText = ""
+    @Published private(set) var readmeHTML = ""
     @Published private(set) var isLoadingReadme = false
     @Published private(set) var readmeError: String?
 
@@ -32,14 +33,42 @@ final class RepoDetailViewModel: ObservableObject {
 
         do {
             let text = try await apiService.fetchReadme(for: repository)
-            readmeText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            readmeText = GitHubAPIService.cleanReadme(text)
             if readmeText.isEmpty {
                 readmeError = "This README is empty."
+            } else {
+                readmeHTML = await renderHTML(for: readmeText)
             }
         } catch {
             readmeError = error.localizedDescription
         }
 
         isLoadingReadme = false
+    }
+
+    func retryReadme() async {
+        readmeText = ""
+        readmeHTML = ""
+        readmeError = nil
+        await loadReadme()
+    }
+
+    private func renderHTML(for markdown: String) async -> String {
+        do {
+            let renderedHTML = try await apiService.renderReadmeHTML(
+                markdown: markdown,
+                repository: repository
+            )
+            return ReadmeRenderer.htmlDocument(
+                renderedHTML: renderedHTML,
+                markdown: markdown,
+                repository: repository
+            )
+        } catch {
+            return ReadmeRenderer.fallbackHTMLDocument(
+                markdown: markdown,
+                repository: repository
+            )
+        }
     }
 }

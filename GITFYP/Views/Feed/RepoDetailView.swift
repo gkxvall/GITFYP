@@ -7,32 +7,42 @@ import SwiftUI
 
 struct RepoDetailView: View {
     @StateObject private var viewModel: RepoDetailViewModel
+    @State private var isSaved: Bool
+    let saveAction: () -> Void
     let openAction: () -> Void
 
     private var repository: GitHubRepository { viewModel.repository }
 
-    init(recommendation: RecommendedRepository, openAction: @escaping () -> Void) {
+    init(
+        recommendation: RecommendedRepository,
+        isSaved: Bool,
+        saveAction: @escaping () -> Void,
+        openAction: @escaping () -> Void
+    ) {
         _viewModel = StateObject(wrappedValue: RepoDetailViewModel(recommendation: recommendation))
+        _isSaved = State(initialValue: isSaved)
+        self.saveAction = saveAction
         self.openAction = openAction
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    stats
-                    topics
-                    reason
-                    readmeSection
-                    openButton
-                }
-                .padding(16)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                stats
+                metadataSection
+                topics
+                reason
+                actionButtons
+                readmeSection
             }
-            .background(Color.gitBackground.ignoresSafeArea())
-            .navigationTitle("Repository")
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 24)
         }
+        .background(Color.gitBackground.ignoresSafeArea())
+        .navigationTitle(repository.name)
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             await viewModel.loadReadme()
         }
@@ -102,10 +112,24 @@ struct RepoDetailView: View {
     }
 
     private var stats: some View {
-        HStack(spacing: 10) {
-            metric("Stars", value: repository.stargazersCount.formatted(), image: "star")
-            metric("Forks", value: repository.forksCount.formatted(), image: "tuningfork")
-            metric("Issues", value: (repository.openIssuesCount ?? 0).formatted(), image: "smallcircle.filled.circle")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                metric("Stars", value: DateFormatterHelper.compactNumber(repository.stargazersCount), image: "star")
+                metric("Forks", value: DateFormatterHelper.compactNumber(repository.forksCount), image: "tuningfork")
+                metric("Issues", value: DateFormatterHelper.compactNumber(repository.openIssuesCount ?? 0), image: "smallcircle.filled.circle")
+                if let watchersCount = repository.watchersCount {
+                    metric("Watchers", value: DateFormatterHelper.compactNumber(watchersCount), image: "eye")
+                }
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 10)], spacing: 10) {
+                metric("Stars", value: DateFormatterHelper.compactNumber(repository.stargazersCount), image: "star")
+                metric("Forks", value: DateFormatterHelper.compactNumber(repository.forksCount), image: "tuningfork")
+                metric("Issues", value: DateFormatterHelper.compactNumber(repository.openIssuesCount ?? 0), image: "smallcircle.filled.circle")
+                if let watchersCount = repository.watchersCount {
+                    metric("Watchers", value: DateFormatterHelper.compactNumber(watchersCount), image: "eye")
+                }
+            }
         }
     }
 
@@ -129,6 +153,60 @@ struct RepoDetailView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(Color.gitBorder, lineWidth: 1)
         }
+    }
+
+    private var metadataSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            metadataRow {
+                languageItem
+                if let license = repository.displayLicense {
+                    metadataItem("doc.text", license)
+                }
+            }
+
+            metadataRow {
+                Text("Updated \(repository.displayUpdatedAt)")
+                if let created = repository.displayCreatedAt {
+                    Text("Created \(created)")
+                }
+            }
+
+            if let branch = repository.defaultBranch {
+                metadataRow {
+                    metadataItem("arrow.branch", branch)
+                }
+            }
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(Color.gitMutedText)
+        .padding(12)
+        .background(Color.gitSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.gitBorder, lineWidth: 1)
+        }
+    }
+
+    @ViewBuilder
+    private func metadataRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14, content: content)
+            VStack(alignment: .leading, spacing: 8, content: content)
+        }
+    }
+
+    private var languageItem: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(Color.gitSuccess)
+                .frame(width: 9, height: 9)
+            Text(repository.primaryLanguage)
+        }
+    }
+
+    private func metadataItem(_ systemImage: String, _ text: String) -> some View {
+        Label(text, systemImage: systemImage)
     }
 
     @ViewBuilder
@@ -169,7 +247,7 @@ struct RepoDetailView: View {
     }
 
     private var readmeSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("README.md", systemImage: "book.closed")
                     .font(.subheadline.weight(.semibold))
@@ -183,24 +261,11 @@ struct RepoDetailView: View {
                         .tint(Color.gitMutedText)
                 }
             }
-            .padding(12)
-            .background(Color.gitElevated)
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color.gitBorder)
-                    .frame(height: 1)
-            }
 
             readmeContent
-                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.gitSurface)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.gitBorder, lineWidth: 1)
-        }
+        .padding(.top, 4)
     }
 
     @ViewBuilder
@@ -216,21 +281,77 @@ struct RepoDetailView: View {
             }
         } else if let error = viewModel.readmeError {
             VStack(alignment: .leading, spacing: 10) {
-                Text("README unavailable")
+                Text(error.localizedCaseInsensitiveContains("does not have") ? "No README found." : "README unavailable")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(Color.gitMutedText)
                     .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    Task { await viewModel.retryReadme() }
+                } label: {
+                    Label("Retry", systemImage: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Color.gitElevated)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Color.gitBorder, lineWidth: 1)
+                        }
+                }
+                .buttonStyle(.plain)
             }
         } else if viewModel.readmeText.isEmpty {
             Text("No README content available.")
                 .font(.subheadline)
                 .foregroundStyle(Color.gitMutedText)
         } else {
-            GitHubMarkdownView(markdown: viewModel.readmeText)
+            GitHubMarkdownView(
+                html: viewModel.readmeHTML.isEmpty
+                    ? ReadmeRenderer.fallbackHTMLDocument(markdown: viewModel.readmeText, repository: repository)
+                    : viewModel.readmeHTML,
+                repository: repository
+            )
         }
+    }
+
+    private var actionButtons: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                saveButton
+                openButton
+            }
+
+            VStack(spacing: 10) {
+                saveButton
+                openButton
+            }
+        }
+    }
+
+    private var saveButton: some View {
+        Button {
+            saveAction()
+            isSaved.toggle()
+        } label: {
+            Label(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.gitSurface)
+                .foregroundStyle(isSaved ? Color.gitSuccess : .white)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(isSaved ? Color.gitSuccess.opacity(0.55) : Color.gitBorder, lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
     }
 
     private var openButton: some View {

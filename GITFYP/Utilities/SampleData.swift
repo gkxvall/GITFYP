@@ -18,9 +18,13 @@ enum SampleData {
             stargazersCount: 6500,
             forksCount: 520,
             openIssuesCount: 36,
+            watchersCount: 6500,
+            license: GitHubLicense(key: "apache-2.0", name: "Apache License 2.0", spdxID: "Apache-2.0", url: nil),
             language: "Swift",
             topics: ["swift", "algorithms", "package-manager", "open-source"],
-            updatedAt: Calendar.current.date(byAdding: .day, value: -8, to: .now) ?? .now
+            createdAt: Calendar.current.date(byAdding: .year, value: -5, to: .now),
+            updatedAt: Calendar.current.date(byAdding: .day, value: -8, to: .now) ?? .now,
+            defaultBranch: "main"
         ),
         GitHubRepository(
             id: 102,
@@ -32,9 +36,13 @@ enum SampleData {
             stargazersCount: 82000,
             forksCount: 7600,
             openIssuesCount: 390,
+            watchersCount: 82000,
+            license: GitHubLicense(key: "apache-2.0", name: "Apache License 2.0", spdxID: "Apache-2.0", url: nil),
             language: "TypeScript",
             topics: ["backend", "database", "postgres", "developer-tools"],
-            updatedAt: Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now
+            createdAt: Calendar.current.date(byAdding: .year, value: -6, to: .now),
+            updatedAt: Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now,
+            defaultBranch: "master"
         ),
         GitHubRepository(
             id: 103,
@@ -46,9 +54,13 @@ enum SampleData {
             stargazersCount: 145000,
             forksCount: 29000,
             openIssuesCount: 880,
+            watchersCount: 145000,
+            license: GitHubLicense(key: "apache-2.0", name: "Apache License 2.0", spdxID: "Apache-2.0", url: nil),
             language: "Python",
             topics: ["ai", "machine-learning", "nlp", "data-science"],
-            updatedAt: Calendar.current.date(byAdding: .day, value: -2, to: .now) ?? .now
+            createdAt: Calendar.current.date(byAdding: .year, value: -7, to: .now),
+            updatedAt: Calendar.current.date(byAdding: .day, value: -2, to: .now) ?? .now,
+            defaultBranch: "main"
         ),
         GitHubRepository(
             id: 104,
@@ -60,9 +72,13 @@ enum SampleData {
             stargazersCount: 47000,
             forksCount: 6800,
             openIssuesCount: 12,
+            watchersCount: 47000,
+            license: nil,
             language: "Swift",
             topics: ["ios", "swift", "mobile", "open-source"],
-            updatedAt: Calendar.current.date(byAdding: .day, value: -21, to: .now) ?? .now
+            createdAt: Calendar.current.date(byAdding: .year, value: -10, to: .now),
+            updatedAt: Calendar.current.date(byAdding: .day, value: -21, to: .now) ?? .now,
+            defaultBranch: "master"
         ),
         GitHubRepository(
             id: 105,
@@ -74,9 +90,13 @@ enum SampleData {
             stargazersCount: 59000,
             forksCount: 11000,
             openIssuesCount: 72,
+            watchersCount: 59000,
+            license: GitHubLicense(key: "mit", name: "MIT License", spdxID: "MIT", url: nil),
             language: "Rust",
             topics: ["rust", "learning", "beginner-friendly", "exercises"],
-            updatedAt: Calendar.current.date(byAdding: .day, value: -4, to: .now) ?? .now
+            createdAt: Calendar.current.date(byAdding: .year, value: -8, to: .now),
+            updatedAt: Calendar.current.date(byAdding: .day, value: -4, to: .now) ?? .now,
+            defaultBranch: "main"
         )
     ]
 

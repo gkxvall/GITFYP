@@ -8,16 +8,42 @@ import SwiftUI
 
 struct ContentView: View {
     @Query(sort: \UserPreferences.createdAt) private var preferences: [UserPreferences]
+    @State private var isShowingSplash = true
 
     var body: some View {
-        Group {
+        ZStack {
             if let preferences = preferences.first, preferences.onboardingCompleted {
                 MainTabView(preferences: preferences)
             } else {
                 OnboardingView()
             }
+
+            if isShowingSplash {
+                SplashView()
+                    .transition(.opacity)
+            }
         }
         .background(Color.gitBackground.ignoresSafeArea())
+        .task {
+            try? await Task.sleep(for: .milliseconds(900))
+            withAnimation(.easeOut(duration: 0.28)) {
+                isShowingSplash = false
+            }
+        }
+    }
+}
+
+private struct SplashView: View {
+    var body: some View {
+        ZStack {
+            Color.gitBackground.ignoresSafeArea()
+
+            Image("icon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 86, height: 86)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -36,7 +62,9 @@ struct MainTabView: View {
         TabView(selection: tabSelection) {
             FeedView(preferences: preferences, refreshSignal: feedRefreshSignal)
                 .tabItem {
-                    Label("Feed", systemImage: "house.fill")
+                    Image("iconTab")
+                        .renderingMode(.template)
+                    Text("Feed")
                 }
                 .tag(AppTab.feed)
 

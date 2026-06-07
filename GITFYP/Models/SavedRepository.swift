@@ -53,9 +53,13 @@ final class SavedRepository {
             stargazersCount: stargazersCount,
             forksCount: forksCount,
             openIssuesCount: openIssuesCount,
+            watchersCount: nil,
+            license: nil,
             language: language,
             topics: topics,
-            updatedAt: updatedAt
+            createdAt: nil,
+            updatedAt: updatedAt,
+            defaultBranch: nil
         )
     }
 }
